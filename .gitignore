@@ -1,0 +1,21 @@
+# IDE
+.idea/
+.vscode/
+*.swp
+*.iml
+
+# Node
+node_modules/
+dist/
+npm-debug.log
+
+# Java
+target/
+*.class
+
+# Docker Data (Rất quan trọng, không đẩy DB lên git)
+data/mysql/
+data/redis/
+
+# Env
+.env

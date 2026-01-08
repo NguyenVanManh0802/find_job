@@ -1,0 +1,79 @@
+version: '3.8'
+
+services:
+  # 1. Database MySQL
+  mysql:
+    image: mysql:8.0
+    container_name: find_job-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: manhtony12345
+      MYSQL_DATABASE: find_job
+    ports:
+      - "3308:3306"
+    volumes:
+      # Map dữ liệu ra ngoài folder 'data/mysql' ở máy thật
+      - ./data/mysql:/var/lib/mysql 
+      # Map file sql vào thư mục tự động chạy của Docker
+      - ./mysql-init:/docker-entrypoint-initdb.d
+      # Healthcheck: Báo cho các service khác biết khi nào MySQL thực sự sống
+    healthcheck:
+      test: ["CMD", "mysqladmin" ,"ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  # 2. Cache Redis
+  redis:
+    image: redis:alpine
+    container_name: find_job-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - ./data/redis:/data
+
+  # 3. Backend API
+  backend:
+    volumes:
+      # 1. Map thư mục ảnh thật từ Windows vào thư mục ảo trong Docker
+      # Cấu trúc: [Đường_dẫn_Windows] : [Đường_dẫn_Linux]
+      - D:/Documents/java/Restful_api/upload:/app/uploads
+    build: ./findJob  # Trỏ vào thư mục backend
+    container_name: find_job-backend
+    restart: always
+    ports:
+      - "8081:8081"
+    depends_on:
+      mysql:
+        condition: service_healthy # Chỉ khởi động Backend khi MySQL đã healthcheck OK
+      redis:
+        condition: service_started
+      ai-service: 
+        condition: service_started
+
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/find_job?useSSL=false&allowPublicKeyRetrieval=true
+      - findJob.upload-path=/app/uploads
+      - findJob.ai-url=http://ai-service:5000/recommend
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=manhtony12345
+      - SPRING_JPA_DATABASE_PLATFORM=org.hibernate.dialect.MySQL8Dialect
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+
+  # 4. Frontend React
+  frontend:
+    build: ./FE_FindJob # Trỏ vào thư mục frontend
+    container_name: find_job-frontend
+    restart: always
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+  ai-service:
+    build: ./recommendation-service
+    container_name: find_job-ai
+    restart: always
+    ports:
+      - "5000:5000" # Mở ra ngoài để test nếu cần, trong docker thì backend gọi qua cổng 5000
